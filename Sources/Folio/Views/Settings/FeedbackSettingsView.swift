@@ -34,7 +34,7 @@ struct FeedbackSettingsView: View {
                     Button("Issues öffnen") { NSWorkspace.shared.open(Self.issuesURL) }
                 }
             } footer: {
-                Text("Das Repository ist privat: Die Seite öffnet sich nur mit einem GitHub-Konto, das Zugriff darauf hat.")
+                Text("Das Repository ist öffentlich: Was du dort schreibst, kann jeder lesen.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }.formStyle(.grouped)

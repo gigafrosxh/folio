@@ -7,6 +7,12 @@ Neue Einträge kommen unter **Unreleased**; `scripts/release.sh` macht daraus be
 
 ## [Unreleased]
 
+### Neu
+- **Freischalt-Key für Zusatzfunktionen** (#395): Neuer Einstellungs-Tab „Zusatzfunktionen“. Ein persönlicher, 100 Zeichen langer Key schaltet die Zusatzfunktionen ab 1.12 frei; Folio bleibt ohne Key voll nutzbar. Keys sind signiert, gelten bis zu einem Ablaufdatum und werden offline geprüft; der eingegebene Key bleibt bei Updates erhalten. Details in `docs/UNLOCK.md`.
+
+### Behoben
+- Der Feedback-Tab sagte, das Repository sei privat; es ist öffentlich.
+
 ## [1.11.29] – 2026-11-25
 
 ### Behoben

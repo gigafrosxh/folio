@@ -31,6 +31,7 @@ struct SettingsView: View {
                 SafetySettingsView().tabItem { Label("Sicherheit", systemImage: "lock.shield") }.tag("safety")
                 QuickAccessSettingsView().tabItem { Label("Schnellzugriff", systemImage: "bolt") }.tag("quick")
                 ShortcutSettingsView().tabItem { Label("Tastenkürzel", systemImage: "keyboard") }.tag("shortcuts")
+                UnlockSettingsView().tabItem { Label("Zusatzfunktionen", systemImage: "key") }.tag("unlock")
                 FeedbackSettingsView().tabItem { Label("Feedback", systemImage: "bubble.left.and.exclamationmark.bubble.right") }.tag("feedback")
             }
             Divider()
