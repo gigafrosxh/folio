@@ -53,8 +53,19 @@ struct ProjectWorkspaceContent: View {
 
     var body: some View {
         NavigationSplitView {
-            ProjectTreeView(workspace: workspace)
-                .navigationSplitViewColumnWidth(min: 180, ideal: 240, max: 420)
+            VStack(spacing: 0) {
+                Picker("Seitenleiste", selection: $workspace.sidebarMode) {
+                    Label("Dateien", systemImage: "folder").tag(ProjectWorkspace.SidebarMode.files)
+                    Label("Suchen", systemImage: "magnifyingglass").tag(ProjectWorkspace.SidebarMode.search)
+                }
+                .pickerStyle(.segmented).labelsHidden()
+                .padding(.horizontal, 10).padding(.vertical, 6)
+                switch workspace.sidebarMode {
+                case .files: ProjectTreeView(workspace: workspace)
+                case .search: ProjectSearchView(model: workspace.search, root: workspace.root)
+                }
+            }
+            .navigationSplitViewColumnWidth(min: 200, ideal: 260, max: 460)
         } detail: {
             VStack(spacing: 0) {
                 ProjectTabBar(workspace: workspace)

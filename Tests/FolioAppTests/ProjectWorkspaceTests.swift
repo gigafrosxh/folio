@@ -95,3 +95,52 @@ final class ProjectWorkspaceTests: XCTestCase {
         XCTAssertEqual(workspace.message, "„bild.png“: Das ist keine Textdatei.")
     }
 }
+
+/// Search and replace in the project window (#398): open tabs count with their unsaved text.
+@MainActor
+final class ProjectSearchModelTests: XCTestCase {
+    private var root: URL!
+    private var workspace: ProjectWorkspace!
+
+    override func setUp() async throws {
+        root = FileManager.default.temporaryDirectory.appendingPathComponent("ws-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try Data("alt alt\n".utf8).write(to: root.appendingPathComponent("a.txt"))
+        try Data("alt\n".utf8).write(to: root.appendingPathComponent("b.txt"))
+        workspace = ProjectWorkspace(root: root)
+    }
+
+    override func tearDown() async throws { try? FileManager.default.removeItem(at: root) }
+
+    private func waitForSearch() async throws {
+        for _ in 0..<100 where workspace.search.isSearching { try await Task.sleep(for: .milliseconds(20)) }
+    }
+
+    func testSearchSeesUnsavedTabAndReplaceKeepsItOpen() async throws {
+        workspace.open(root.appendingPathComponent("a.txt"))
+        let tab = try XCTUnwrap(workspace.current)
+        tab.replaceAll(with: "alt alt alt\n")
+        let search = workspace.search
+        search.query = "alt"
+        search.run()
+        try await waitForSearch()
+        XCTAssertEqual(search.result.matches.count, 4, "3 in the unsaved tab, 1 in b.txt")
+        search.replacement = "neu"
+        XCTAssertEqual(search.replace(), 4)
+        XCTAssertEqual(tab.text, "neu neu neu\n")
+        XCTAssertTrue(tab.isDirty, "open tabs are saved with ⌘S")
+        XCTAssertEqual(try String(contentsOf: root.appendingPathComponent("a.txt"), encoding: .utf8), "alt alt\n")
+        XCTAssertEqual(try String(contentsOf: root.appendingPathComponent("b.txt"), encoding: .utf8), "neu\n")
+        try await waitForSearch()
+        XCTAssertTrue(search.result.matches.isEmpty)
+    }
+
+    func testBadPatternShowsErrorInsteadOfSearching() {
+        let search = workspace.search
+        search.regex = true
+        search.query = "(["
+        search.run()
+        XCTAssertNotNil(search.error)
+        XCTAssertFalse(search.isSearching)
+    }
+}

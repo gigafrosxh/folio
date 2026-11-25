@@ -26,6 +26,22 @@ final class ProjectTab: ObservableObject, Identifiable {
 
     var text: String { block.storage.string }
 
+    /// Replaces the whole text as one undoable edit (search and replace, #398).
+    func replaceAll(with text: String) {
+        guard !readOnly else { return }
+        if let tv = FormattingController.shared.codeView(for: block.id), tv.textStorage === block.storage {
+            let all = NSRange(location: 0, length: block.storage.length)
+            if tv.shouldChangeText(in: all, replacementString: text) {
+                block.storage.replaceCharacters(in: all, with: text)
+                tv.didChangeText()
+            }
+        } else {
+            block.storage.replaceCharacters(in: NSRange(location: 0, length: block.storage.length), with: text)
+            block.revision += 1
+        }
+        isDirty = true
+    }
+
     func markChanged() { if !readOnly, !isDirty { isDirty = true } }
 
     func save() throws {
@@ -70,6 +86,9 @@ final class ProjectWorkspace: ObservableObject {
     @Published var message: String?
     /// A dirty file whose tab is being closed; the window asks what to do.
     @Published var closing: ProjectTab?
+    enum SidebarMode: String { case files, search }
+    @Published var sidebarMode = SidebarMode.files
+    private(set) lazy var search = ProjectSearchModel(workspace: self)
 
     static let recentKey = "folio.recentProjects"
 

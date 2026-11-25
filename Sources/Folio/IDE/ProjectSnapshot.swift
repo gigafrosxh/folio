@@ -6,10 +6,10 @@ import SwiftUI
 enum ProjectSnapshot {
     static func run(_ spec: String) {
         let parts = spec.split(separator: "|").map(String.init)
-        guard parts.count == 3 else { return print("PROJECT usage: <folder>|<file>|<png>") }
+        guard parts.count >= 3 else { return print("PROJECT usage: <folder>|<file>|<png>[|<search>]") }
         let root = URL(fileURLWithPath: parts[0])
         let host = NSHostingView(
-            rootView: ProjectSnapshotHost(root: root, file: root.appendingPathComponent(parts[1]))
+            rootView: ProjectSnapshotHost(root: root, file: root.appendingPathComponent(parts[1]), query: parts.count > 3 ? parts[3] : nil)
                 .environmentObject(ThemeManager.shared)
                 .frame(width: 1100, height: 700))
         let window = NSWindow(
@@ -28,11 +28,13 @@ enum ProjectSnapshot {
 private struct ProjectSnapshotHost: View {
     let root: URL
     let file: URL
+    let query: String?
     @StateObject private var workspace: ProjectWorkspace
 
-    init(root: URL, file: URL) {
+    init(root: URL, file: URL, query: String?) {
         self.root = root
         self.file = file
+        self.query = query
         _workspace = StateObject(wrappedValue: ProjectWorkspace(root: root))
     }
 
@@ -41,6 +43,12 @@ private struct ProjectSnapshotHost: View {
             .onAppear {
                 workspace.selectedEntry = file
                 workspace.open(file)
+                if let query {
+                    workspace.sidebarMode = .search
+                    workspace.search.query = query
+                    workspace.search.replacement = "Folder"
+                    workspace.search.run()
+                }
             }
     }
 }

@@ -32,6 +32,21 @@ struct FolioCommands: Commands {
         }
     }
 
+    private var searchTitle: String { project == nil ? "Notizen durchsuchen" : "Im Projekt suchen" }
+
+    /// ⌥⌘F: the project search in a project window, otherwise the note search.
+    private func focusSearch() {
+        if let project { project.sidebarMode = .search } else { NotificationCenter.default.post(name: .folioFocusSearch, object: nil) }
+    }
+
+    /// ⌘F in a project window opens the editor's find bar; elsewhere the note's search.
+    private func find(replace: Bool) {
+        guard project != nil else { return NotificationCenter.default.post(name: .folioFind, object: replace) }
+        let item = NSMenuItem()
+        item.tag = Int((replace ? NSTextFinder.Action.showReplaceInterface : .showFindInterface).rawValue)
+        NSApp.sendAction(#selector(NSResponder.performTextFinderAction(_:)), to: nil, from: item)
+    }
+
     /// ⌘S: the file of the project window in front, otherwise the note.
     private func save() {
         if let project {
@@ -81,9 +96,9 @@ struct FolioCommands: Commands {
         }
         CommandGroup(after: .pasteboard) {
             Divider()
-            Button("In Notiz suchen …") { NotificationCenter.default.post(name: .folioFind, object: false) }
+            Button("In Notiz suchen …") { find(replace: false) }
                 .keyboardShortcut("f")
-            Button("Suchen und ersetzen …") { NotificationCenter.default.post(name: .folioFind, object: true) }
+            Button("Suchen und ersetzen …") { find(replace: true) }
                 .keyboardShortcut("f", modifiers: [.command, .control])
             Button("Weitersuchen") { NotificationCenter.default.post(name: .folioFindNext, object: 1) }
                 .keyboardShortcut("g")
@@ -111,7 +126,7 @@ struct FolioCommands: Commands {
         CommandGroup(after: .sidebar) {
             Button("Seitenleiste ein-/ausblenden") { NotificationCenter.default.post(name: .folioToggleSidebar, object: nil) }
                 .keyboardShortcut("s", modifiers: [.command, .option])
-            Button("Notizen durchsuchen") { NotificationCenter.default.post(name: .folioFocusSearch, object: nil) }
+            Button(searchTitle, action: focusSearch)
                 .keyboardShortcut("f", modifiers: [.command, .option])
             Button("Fokusmodus") { NotificationCenter.default.post(name: .folioToggleFocus, object: nil) }
                 .keyboardShortcut("f", modifiers: [.command, .shift])
