@@ -8,6 +8,7 @@ Neue Einträge kommen unter **Unreleased**; `scripts/release.sh` macht daraus be
 ## [Unreleased]
 
 ### Neu
+- **IDE: Projektfenster** (#397, Zusatzfunktion): „Ablage › Projekt öffnen …“ (⇧⌘O) öffnet einen Ordner in einem eigenen Fenster mit Dateibaum, Tabs und dem Code-Editor von Folio (Hervorhebung, Vervollständigung, Suchleiste). Dateien anlegen, umbenennen und in den Papierkorb legen; ⌘S sichert die Datei; Änderungen von außen werden übernommen, ungesicherte bleiben erhalten. Sehr große Dateien öffnen nur lesbar, Binärdateien gar nicht.
 - **Freischalt-Key für Zusatzfunktionen** (#395): Neuer Einstellungs-Tab „Zusatzfunktionen“. Ein persönlicher, 100 Zeichen langer Key schaltet die Zusatzfunktionen ab 1.12 frei; Folio bleibt ohne Key voll nutzbar. Keys sind signiert und werden beim Lizenzserver bestätigt (es geht nur ein Fingerabdruck des Keys hinaus); gesperrte Keys sperren bei der nächsten Online-Prüfung, offline gilt ein bestätigter Key bis zu seinem Ablauf. Der eingegebene Key bleibt bei Updates erhalten. Details in `docs/UNLOCK.md`.
 
 ### Behoben

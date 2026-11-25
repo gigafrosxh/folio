@@ -639,6 +639,8 @@ struct CodeEditorView: NSViewRepresentable {
     var onRun: () -> Void
     var onFocus: () -> Void
     var onFormat: () -> Void = {}
+    /// Read-only files in the IDE (#397): selectable and searchable, not editable.
+    var editable = true
     var linkedPrelude: () -> String = { "" }
     var liveKernel: () -> Kernel? = { nil }
 
@@ -698,6 +700,7 @@ struct CodeEditorView: NSViewRepresentable {
         tv.liveKernel = liveKernel
         tv.accentColor = ThemeManager.shared.accentNSColor
         container.showsGutter = showLineNumbers
+        if tv.isEditable != editable { tv.isEditable = editable }
         container.gutter.font = .monospacedDigitSystemFont(ofSize: max(font.pointSize - 2, 9), weight: .regular)
         container.gutter.color = codeTheme.color(for: .comment).withAlphaComponent(0.7)
         let key = "\(codeTheme.id)|\(codeTheme.hashValue)|\(font.fontName)|\(font.pointSize)|\(block.language)|\(block.revision)"

@@ -9,6 +9,8 @@ struct FolioCommands: Commands {
         URL(string: "https://github.com/gigafrosxh/folio/blob/main/\(path)")!
     }
     @Environment(\.openWindow) private var openWindow
+    /// The project window in front, if any (#397): ⌘S saves its file instead of the note.
+    @FocusedObject private var project: ProjectWorkspace?
     private var f: FormattingController { .shared }
 
     private func fold(_ collapse: Bool) {
@@ -17,6 +19,27 @@ struct FolioCommands: Commands {
             return
         }
         if doc.collapsedHeadings.contains(s.heading) != collapse { doc.toggleFold(s.heading) }
+    }
+
+    /// „Projekt öffnen …“ and the recent projects (#397).
+    @ViewBuilder private var projectItems: some View {
+        Button("Projekt öffnen …") { if let url = ProjectWorkspace.chooseFolder() { openWindow(id: "project", value: url) } }
+            .keyboardShortcut("o", modifiers: [.command, .shift])
+        Menu("Zuletzt geöffnete Projekte") {
+            ForEach(ProjectWorkspace.recent, id: \.self) { url in
+                Button(url.lastPathComponent) { openWindow(id: "project", value: url) }
+            }
+        }
+    }
+
+    /// ⌘S: the file of the project window in front, otherwise the note.
+    private func save() {
+        if let project {
+            project.save()
+        } else {
+            store.currentDocument?.markDirty()
+            store.currentDocument?.saveNow()
+        }
     }
 
     var body: some Commands {
@@ -33,6 +56,8 @@ struct FolioCommands: Commands {
                 .keyboardShortcut("d", modifiers: [.command, .control])
             Button("Neuer Tab") { store.createNoteInNewTab() }
                 .keyboardShortcut("t")
+            Divider()
+            projectItems
             Divider()
             Button("In neuem Fenster öffnen") { if let id = store.currentDocument?.id { openWindow(id: "note", value: id) } }
                 .keyboardShortcut("o", modifiers: [.command, .option])
@@ -108,11 +133,7 @@ struct FolioCommands: Commands {
         }
         // After "New": a .saveItem group disappears once the app has a second scene (note windows).
         CommandGroup(after: .newItem) {
-            Button("Sichern") {
-                store.currentDocument?.markDirty()
-                store.currentDocument?.saveNow()
-            }
-            .keyboardShortcut("s")
+            Button("Sichern", action: save).keyboardShortcut("s")
             Button("Schnell öffnen …") { NotificationCenter.default.post(name: .folioQuickOpen, object: QuickOpenMode.open) }
                 .keyboardShortcut("p")
             Menu("Zuletzt geöffnet") {

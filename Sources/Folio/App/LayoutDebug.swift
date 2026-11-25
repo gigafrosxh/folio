@@ -72,6 +72,8 @@ enum LayoutDebug {
         if let path = env["FOLIO_TRANSCRIBE"] { transcribe(path) }
         if let mode = env["FOLIO_APPEARANCE"] { NSApp.appearance = NSAppearance(named: mode == "dark" ? .darkAqua : .aqua) }
         if let path = env["FOLIO_OPEN"] { openNote(at: path) }
+        // FOLIO_PROJECT_SNAPSHOT=<folder>|<file in it>|<png>: the IDE window on that folder, offscreen (#397).
+        if let spec = env["FOLIO_PROJECT_SNAPSHOT"] { ProjectSnapshot.run(spec) }
         // FOLIO_SAMPLE_MEDIA=<audio file>: creates a note with every kind of block (for export and UI checks).
         if let audio = env["FOLIO_SAMPLE_MEDIA"] { createSampleNote(audio: audio) }
         // FOLIO_EXPORT_PDF=<path> together with FOLIO_OPEN: exports the opened note as PDF.
@@ -290,7 +292,7 @@ enum LayoutDebug {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { MainActor.assumeIsolated { work() } }
     }
 
-    @MainActor private static func savePNG(of view: NSView, to path: String) -> Bool {
+    @MainActor static func savePNG(of view: NSView, to path: String) -> Bool {
         guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return false }
         view.cacheDisplay(in: view.bounds, to: rep)
         try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))

@@ -182,6 +182,17 @@ struct FolioApp: App {
         }
         .defaultSize(width: 760, height: 820)
 
+        // A folder as a project in the IDE (#397), an extra feature (#395).
+        WindowGroup("Projekt", id: "project", for: URL.self) { $url in
+            if let url {
+                ProjectWindowView(root: url)
+                    .environmentObject(theme)
+                    .preferredColorScheme(theme.settings.appearance.colorScheme)
+                    .tint(theme.accent)
+            }
+        }
+        .defaultSize(width: 1100, height: 760)
+
         // All notes and their links (#110).
         Window("Graph", id: "graph") {
             GraphWindow()

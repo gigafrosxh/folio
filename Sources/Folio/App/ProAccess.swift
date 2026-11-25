@@ -21,7 +21,7 @@ final class ProAccess: ObservableObject {
     var isUnlocked: Bool { state.isUnlocked }
 
     /// Application Support/Folio, or the throwaway library's data folder for tests and self-tests.
-    static var keyFile: URL {
+    nonisolated static var keyFile: URL {
         let env = ProcessInfo.processInfo.environment
         if let path = env["FOLIO_UNLOCK_FILE"] { return URL(fileURLWithPath: path) }
         if let library = env["FOLIO_LIBRARY"] {
