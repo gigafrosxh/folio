@@ -89,6 +89,10 @@ final class ProjectWorkspace: ObservableObject {
     enum SidebarMode: String { case files, search }
     @Published var sidebarMode = SidebarMode.files
     private(set) lazy var search = ProjectSearchModel(workspace: self)
+    /// The panel below the editor (#399).
+    enum Panel: String { case output, problems, terminal }
+    @Published var panel: Panel?
+    private(set) lazy var runs = ProjectRunModel(root: root)
 
     static let recentKey = "folio.recentProjects"
 
@@ -154,6 +158,45 @@ final class ProjectWorkspace: ObservableObject {
             }
         }
         treeRevision += 1
+    }
+
+    // MARK: Jumping to places
+
+    /// Opens a file and selects a range (search hits) once its editor exists.
+    func reveal(_ file: URL, range: NSRange) {
+        open(file)
+        guard let tab = tabs.first(where: { $0.url == file }) else { return }
+        select(range, in: tab, attempts: 10)
+    }
+
+    /// Opens a file at a 1-based line and column (build errors).
+    func reveal(_ file: URL, line: Int, column: Int? = nil) {
+        open(file)
+        guard let tab = tabs.first(where: { $0.url == file }) else { return }
+        let text = tab.text as NSString
+        var location = 0
+        for _ in 1..<max(line, 1) {
+            let next = text.range(of: "\n", range: NSRange(location: location, length: text.length - location))
+            guard next.location != NSNotFound else { break }
+            location = NSMaxRange(next)
+        }
+        let lineRange = text.lineRange(for: NSRange(location: min(location, text.length), length: 0))
+        let offset = min(max((column ?? 1) - 1, 0), max(lineRange.length - 1, 0))
+        select(NSRange(location: lineRange.location + offset, length: 0), in: tab, attempts: 10)
+    }
+
+    private func select(_ range: NSRange, in tab: ProjectTab, attempts: Int) {
+        guard let tv = FormattingController.shared.codeView(for: tab.block.id), tv.window != nil else {
+            if attempts > 0 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { self.select(range, in: tab, attempts: attempts - 1) }
+            }
+            return
+        }
+        guard NSMaxRange(range) <= (tv.string as NSString).length else { return }
+        tv.window?.makeFirstResponder(tv)
+        tv.setSelectedRange(range)
+        tv.scrollRangeToVisible(range)
+        if range.length > 0 { tv.showFindIndicator(for: range) }
     }
 
     // MARK: Tree actions

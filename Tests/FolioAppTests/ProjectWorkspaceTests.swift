@@ -144,3 +144,48 @@ final class ProjectSearchModelTests: XCTestCase {
         XCTAssertFalse(search.isSearching)
     }
 }
+
+/// Running a configuration in the project window (#399).
+@MainActor
+final class ProjectRunModelTests: XCTestCase {
+    private var root: URL!
+
+    override func setUp() async throws {
+        root = FileManager.default.temporaryDirectory.appendingPathComponent("runs-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try Data("x = 1\n".utf8).write(to: root.appendingPathComponent("main.py"))
+    }
+
+    override func tearDown() async throws { try? FileManager.default.removeItem(at: root) }
+
+    private func wait(_ model: ProjectRunModel) async throws {
+        // Generous: under load a login shell can take seconds to start.
+        for _ in 0..<1000 where model.running != nil || model.exitStatus == nil { try await Task.sleep(for: .milliseconds(20)) }
+    }
+
+    func testRunShowsOutputStatusAndProblems() async throws {
+        let model = ProjectRunModel(root: root)
+        model.run(.init(name: "t", command: "echo \"$GREETING\"; echo 'main.py:1:1: error: kaputt'; exit 3", environment: ["GREETING": "hallo"]))
+        try await wait(model)
+        XCTAssertTrue(model.output.contains("hallo"), model.output)
+        XCTAssertEqual(model.exitStatus, 3)
+        XCTAssertEqual(model.problems.map(\.line), [1])
+    }
+
+    func testStopEndsALongRun() async throws {
+        let model = ProjectRunModel(root: root)
+        model.run(.init(name: "lang", command: "sleep 30"))
+        XCTAssertNotNil(model.running)
+        model.stop()
+        XCTAssertNil(model.running)
+        XCTAssertTrue(model.output.contains("[Gestoppt]"))
+    }
+
+    func testSuggestionsUntilSaved() throws {
+        let model = ProjectRunModel(root: root)
+        XCTAssertEqual(model.available.map(\.command), ["python3 main.py"])
+        try model.save([.init(name: "Eigen", command: "make")])
+        XCTAssertEqual(model.available.map(\.name), ["Eigen"])
+        XCTAssertEqual(model.selected?.name, "Eigen")
+    }
+}

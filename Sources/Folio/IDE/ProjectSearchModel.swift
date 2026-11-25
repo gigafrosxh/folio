@@ -64,26 +64,7 @@ final class ProjectSearchModel: ObservableObject {
     }
 
     /// Opens the file and selects the hit.
-    func reveal(_ match: ProjectSearch.Match) {
-        workspace.open(match.file)
-        guard let tab = workspace.tabs.first(where: { $0.url == match.file }) else { return }
-        select(match.range, in: tab, attempts: 10)
-    }
-
-    private func select(_ range: NSRange, in tab: ProjectTab, attempts: Int) {
-        guard let tv = FormattingController.shared.codeView(for: tab.block.id), tv.window != nil else {
-            if attempts > 0 {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { self.select(range, in: tab, attempts: attempts - 1) }
-            }
-            return
-        }
-        let length = (tv.string as NSString).length
-        guard NSMaxRange(range) <= length else { return }
-        tv.window?.makeFirstResponder(tv)
-        tv.setSelectedRange(range)
-        tv.scrollRangeToVisible(range)
-        tv.showFindIndicator(for: range)
-    }
+    func reveal(_ match: ProjectSearch.Match) { workspace.reveal(match.file, range: match.range) }
 
     /// Replaces in the given files (all hits when nil). Open tabs change in the editor (undoable, then saved with ⌘S);
     /// closed files are written right away. Returns the number of replacements.

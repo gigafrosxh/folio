@@ -24,16 +24,35 @@ final class TerminalSession: ObservableObject {
     static func closeAll() {
         for s in sessions.values { s.stop() }
         sessions.removeAll()
+        for s in projectSessions.values { s.stop() }
+        projectSessions.removeAll()
     }
 
+    /// Terminals of project windows (#399), one per project folder, started there.
+    private static var projectSessions: [URL: TerminalSession] = [:]
+
+    static func session(forProject root: URL) -> TerminalSession {
+        if let s = projectSessions[root] { return s }
+        let s = TerminalSession(note: UUID(), directory: root)
+        projectSessions[root] = s
+        return s
+    }
+
+    static func closeProject(_ root: URL) { projectSessions.removeValue(forKey: root)?.stop() }
+
     let note: UUID
+    /// A project's folder; notes use their own working directory instead.
+    private let directory: URL?
     @Published private(set) var text = ""
     @Published private(set) var running = false
     @Published var error: String?
     private var terminal: PseudoTerminal?
     private let limit = 300_000
 
-    private init(note: UUID) { self.note = note }
+    private init(note: UUID, directory: URL? = nil) {
+        self.note = note
+        self.directory = directory
+    }
 
     func start() {
         guard terminal == nil || terminal?.isRunning == false else { return }
@@ -41,7 +60,7 @@ final class TerminalSession: ObservableObject {
         var environment = InterpreterLocator.shared.environment
         for (k, v) in env?.variables ?? [:] { environment[k] = v }
         do {
-            let t = try PseudoTerminal(directory: env?.workingDirectoryURL, environment: environment)
+            let t = try PseudoTerminal(directory: directory ?? env?.workingDirectoryURL, environment: environment)
             t.onOutput = { [weak self] chunk in
                 let clean = TerminalText.clean(chunk)
                 DispatchQueue.main.async { MainActor.assumeIsolated { self?.append(clean) } }

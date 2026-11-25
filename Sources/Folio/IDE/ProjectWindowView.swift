@@ -53,31 +53,16 @@ struct ProjectWorkspaceContent: View {
 
     var body: some View {
         NavigationSplitView {
-            VStack(spacing: 0) {
-                Picker("Seitenleiste", selection: $workspace.sidebarMode) {
-                    Label("Dateien", systemImage: "folder").tag(ProjectWorkspace.SidebarMode.files)
-                    Label("Suchen", systemImage: "magnifyingglass").tag(ProjectWorkspace.SidebarMode.search)
-                }
-                .pickerStyle(.segmented).labelsHidden()
-                .padding(.horizontal, 10).padding(.vertical, 6)
-                switch workspace.sidebarMode {
-                case .files: ProjectTreeView(workspace: workspace)
-                case .search: ProjectSearchView(model: workspace.search, root: workspace.root)
-                }
-            }
-            .navigationSplitViewColumnWidth(min: 200, ideal: 260, max: 460)
+            sidebar
         } detail: {
-            VStack(spacing: 0) {
-                ProjectTabBar(workspace: workspace)
-                Divider()
-                if let tab = workspace.current {
-                    ProjectEditor(tab: tab, workspace: workspace).id(tab.url)
-                } else {
-                    ContentUnavailableView("Keine Datei geöffnet", systemImage: "doc.text", description: Text("Wähle links eine Datei aus."))
-                }
-            }
+            detail
         }
         .focusedSceneObject(workspace)
+        // Closing the window ends what it started: the running configuration and the project terminal.
+        .onDisappear {
+            workspace.runs.stop()
+            TerminalSession.closeProject(workspace.root)
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             workspace.checkOutsideChanges()
         }
@@ -106,6 +91,49 @@ struct ProjectWorkspaceContent: View {
                 .padding(12)
                 .accessibilityElement(children: .combine)
             }
+        }
+    }
+}
+
+extension ProjectWorkspaceContent {
+    /// Files or search, switched at the top (#397, #398).
+    var sidebar: some View {
+        VStack(spacing: 0) {
+            Picker("Seitenleiste", selection: $workspace.sidebarMode) {
+                Label("Dateien", systemImage: "folder").tag(ProjectWorkspace.SidebarMode.files)
+                Label("Suchen", systemImage: "magnifyingglass").tag(ProjectWorkspace.SidebarMode.search)
+            }
+            .pickerStyle(.segmented).labelsHidden()
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            switch workspace.sidebarMode {
+            case .files: ProjectTreeView(workspace: workspace)
+            case .search: ProjectSearchView(model: workspace.search, root: workspace.root)
+            }
+        }
+        .navigationSplitViewColumnWidth(min: 200, ideal: 260, max: 460)
+    }
+
+    /// Tabs, the editor and the panel below it (#399).
+    var detail: some View {
+        VStack(spacing: 0) {
+            ProjectTabBar(workspace: workspace)
+            Divider()
+            VSplitView {
+                Group {
+                    if let tab = workspace.current {
+                        ProjectEditor(tab: tab, workspace: workspace).id(tab.url)
+                    } else {
+                        ContentUnavailableView("Keine Datei geöffnet", systemImage: "doc.text", description: Text("Wähle links eine Datei aus."))
+                    }
+                }
+                .frame(minHeight: 200)
+                if workspace.panel != nil {
+                    ProjectBottomPanel(workspace: workspace, runs: workspace.runs)
+                }
+            }
+        }
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) { ProjectRunToolbar(runs: workspace.runs, workspace: workspace) }
         }
     }
 }

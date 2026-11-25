@@ -43,6 +43,10 @@ private struct ProjectSnapshotHost: View {
             .onAppear {
                 workspace.selectedEntry = file
                 workspace.open(file)
+                if let command = ProcessInfo.processInfo.environment["FOLIO_PROJECT_RUN"] {
+                    workspace.panel = .output
+                    workspace.runs.run(.init(name: "Selbsttest", command: command))
+                }
                 if let query {
                     workspace.sidebarMode = .search
                     workspace.search.query = query
