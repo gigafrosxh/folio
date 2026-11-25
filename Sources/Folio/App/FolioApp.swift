@@ -74,6 +74,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MainActor.assumeIsolated {
             BackupManager.shared.start()
             CaptureService.shared.start()
+            // A stored unlock key is confirmed online at launch (#395); without one nothing is sent.
+            _ = ProAccess.shared
             // „Dienste › Zu Folio hinzufügen“ and text dropped on the Dock icon (#90, #91).
             NSApp.servicesProvider = services
             NSUpdateDynamicServices()

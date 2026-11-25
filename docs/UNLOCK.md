@@ -11,8 +11,20 @@ nutzbar. Ohne Key bleibt Folio wie bisher voll nutzbar.
 - Der private Schlüssel liegt nur in der lokalen Key-Verwaltung des Inhabers (eine HTML-Datei außerhalb dieses
   Repositorys). Er gehört nie in Code, Commits, Issues oder Release-Notes.
 - Ein Key gilt bis zum Ende seines Ablauftags (UTC). Danach zeigt Folio „Abgelaufen – bitte einen neuen Key anfragen“.
-- Gesperrte Personen: Ihre ID kommt in `UnlockKey.revokedPeople`; das wirkt ab dem nächsten Release. Bis dahin endet
-  ein Key spätestens mit seinem Ablaufdatum.
+
+## Lizenzserver (Supabase-Projekt `folio-keys`)
+- Welche Keys gelten, bis wann und ob sie gesperrt sind, steht in Supabase (`public.persons`, `public.licenses`).
+  Gespeichert ist nur der Fingerabdruck jedes Keys: SHA-256 über `FolioKey1:` + Key ohne Leerzeichen und
+  Zeilenumbrüche, als Hex in Kleinbuchstaben (`LicenseServer.hash`; die Verwaltungsseite rechnet genauso).
+- Folio ruft nur `rpc/check_license` mit dem publishable key auf (`LicenseServer`). Die Tabellen sind per Row Level
+  Security geschlossen; schreiben dürfen nur angemeldete Admins über die Verwaltungsseite. Ein service-role key wird
+  nirgends gebraucht.
+- Eingabe: Folio prüft zuerst die Signatur, dann online. Nur ein vom Server bestätigter Key wird gespeichert; ohne
+  Verbindung lässt sich ein Key nicht neu eingeben.
+- Danach prüft Folio beim Start und alle sechs Stunden. `revoked`, `expired` und `unknown` sperren sofort. Offline gilt
+  die letzte Bestätigung bis zum Ablaufdatum, das der Server genannt hat (unbegrenzt bei Lifetime).
+- Sperren: In der Verwaltungsseite „Sperren“ (setzt `revoked_at`). `UnlockKey.revokedPeople` bleibt als Notbremse
+  für Keys, die offline weiterlaufen würden.
 
 ## Speicherung
 Der eingegebene Key liegt in `~/Library/Application Support/Folio/Freischaltung.key` (nur für den Benutzer lesbar),

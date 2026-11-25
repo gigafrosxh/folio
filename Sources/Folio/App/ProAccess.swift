@@ -3,19 +3,22 @@ import Foundation
 import FolioCore
 
 /// Whether the extra features are unlocked (#395). Every extra feature asks `ProAccess.shared.isUnlocked`.
-/// The status is checked again on each launch and every hour, so a key also runs out while Folio stays open.
+/// The key is confirmed online at launch and every six hours; offline, the last confirmation counts until the key ends.
 @MainActor
 final class ProAccess: ObservableObject {
     static let shared = ProAccess()
 
-    @Published private(set) var status: UnlockKey.Status?
+    typealias Checker = @Sendable (String) async throws -> LicenseServer.Answer
+
+    @Published private(set) var state: LicenseState = .none
+    /// True while the server is asked.
+    @Published private(set) var isChecking = false
     private let store: UnlockStore
+    private let checker: Checker
+    private let publicKey: Data
     private var timer: Timer?
 
-    var isUnlocked: Bool {
-        if case .valid = status { return true }
-        return false
-    }
+    var isUnlocked: Bool { state.isUnlocked }
 
     /// Application Support/Folio, or the throwaway library's data folder for tests and self-tests.
     static var keyFile: URL {
@@ -28,31 +31,63 @@ final class ProAccess: ObservableObject {
             .appendingPathComponent("Folio/Freischaltung.key")
     }
 
-    init(store: UnlockStore = UnlockStore(url: ProAccess.keyFile)) {
+    init(
+        store: UnlockStore = UnlockStore(url: ProAccess.keyFile), checker: @escaping Checker = { try await LicenseServer().check($0) },
+        publicKey: Data = UnlockKey.publicKey, startChecking: Bool = true
+    ) {
         self.store = store
-        refresh()
-        timer = Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.refresh() }
+        self.publicKey = publicKey
+        self.checker = checker
+        evaluate()
+        guard startChecking, store.load() != nil else { return }
+        Task { await self.recheck() }
+        timer = Timer.scheduledTimer(withTimeInterval: 6 * 3600, repeats: true) { [weak self] _ in
+            Task { @MainActor in await self?.recheck() }
         }
     }
 
-    func refresh(now: Date = Date()) {
-        status = store.load().map { UnlockKey.check($0, now: now) }
+    /// From what is stored, without the network (also when a key runs out while Folio is open).
+    func evaluate(now: Date = Date()) {
+        state = LicenseState.evaluate(key: store.load(), answer: store.loadAnswer(), now: now, publicKey: publicKey)
     }
 
-    /// Checks a typed key; only a valid one is saved, so a typo never replaces a working key.
-    @discardableResult
-    func enter(_ text: String, now: Date = Date()) throws -> UnlockKey.Status {
-        let result = UnlockKey.check(text, now: now)
-        if case .valid = result {
+    /// Asks the server about the stored key; offline nothing changes.
+    func recheck(now: Date = Date()) async {
+        guard let key = store.load() else { return evaluate(now: now) }
+        isChecking = true
+        defer { isChecking = false }
+        if let answer = try? await checker(key) { try? store.saveAnswer(answer) }
+        evaluate(now: now)
+    }
+
+    enum EntryResult: Equatable {
+        case done(LicenseState)
+        case offline
+    }
+
+    /// Checks a typed key with the server; only a confirmed key is saved, so a typo never replaces a working one.
+    func enter(_ text: String, now: Date = Date()) async throws -> EntryResult {
+        let local = LicenseState.evaluate(key: text, answer: nil, now: now, publicKey: publicKey)
+        guard local == .unchecked else { return .done(local) }
+        isChecking = true
+        defer { isChecking = false }
+        let answer: LicenseServer.Answer
+        do {
+            answer = try await checker(text)
+        } catch {
+            return .offline
+        }
+        let result = LicenseState.evaluate(key: text, answer: answer, now: now, publicKey: publicKey)
+        if result.isUnlocked {
             try store.save(text)
-            status = result
+            try store.saveAnswer(answer)
+            state = result
         }
-        return result
+        return .done(result)
     }
 
     func remove() throws {
         try store.remove()
-        status = nil
+        state = .none
     }
 }

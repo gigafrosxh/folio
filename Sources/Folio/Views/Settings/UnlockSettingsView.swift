@@ -23,62 +23,90 @@ struct UnlockSettingsView: View {
                 }
                 .padding(.vertical, 4)
             }
-            Section("Status") { statusRow }
-            Section {
-                TextField("Key einfügen (100 Zeichen)", text: $input, axis: .vertical)
-                    .font(.system(.body, design: .monospaced))
-                    .lineLimit(2...4)
-                    .accessibilityLabel("Freischalt-Key")
-                HStack {
-                    Button("Freischalten") { unlock() }
-                        .disabled(input.allSatisfy(\.isWhitespace))
-                        .keyboardShortcut(.defaultAction)
-                    if access.status != nil {
-                        Button("Key entfernen", role: .destructive) { removeKey() }
-                    }
+            Section("Status") {
+                statusRow
+                if access.state != .none {
+                    Button("Jetzt online prüfen") { Task { await access.recheck() } }.disabled(access.isChecking)
                 }
-                if let message {
-                    Text(message).font(.callout).foregroundStyle(failed ? .red : .green)
-                }
-            } header: {
-                Text(access.status == nil ? "Key eingeben" : "Neuen Key eingeben")
-            } footer: {
-                Text("Der Key wird nur auf diesem Mac gespeichert und bleibt bei Updates erhalten.")
-                    .font(.caption).foregroundStyle(.secondary)
             }
+            keySection
         }
         .formStyle(.grouped)
-        .onAppear { access.refresh() }
+        .onAppear { access.evaluate() }
     }
 
-    @ViewBuilder private var statusRow: some View {
-        switch access.status {
-        case nil:
-            Label("Nicht freigeschaltet", systemImage: "lock").foregroundStyle(.secondary)
-        case .valid(let key)?:
-            Label("Freigeschaltet bis \(key.expires.formatted(Self.dateFormat))", systemImage: "lock.open").foregroundStyle(.green)
-        case .expired(let key)?:
-            Label("Abgelaufen am \(key.expires.formatted(Self.dateFormat)) – bitte einen neuen Key anfragen", systemImage: "clock.badge.exclamationmark")
-                .foregroundStyle(.orange)
-        case .revoked?:
-            Label("Dieser Key wurde gesperrt", systemImage: "xmark.octagon").foregroundStyle(.red)
-        case .invalid?:
-            Label("Der gespeicherte Key ist ungültig", systemImage: "exclamationmark.triangle").foregroundStyle(.red)
+    private var keySection: some View {
+        Section {
+            TextField("Key einfügen (100 Zeichen)", text: $input, axis: .vertical)
+                .font(.system(.body, design: .monospaced))
+                .lineLimit(2...4)
+                .accessibilityLabel("Freischalt-Key")
+            HStack {
+                Button("Freischalten") { Task { await unlock() } }
+                    .disabled(input.allSatisfy(\.isWhitespace) || access.isChecking)
+                    .keyboardShortcut(.defaultAction)
+                if access.state != .none {
+                    Button("Key entfernen", role: .destructive) { removeKey() }
+                }
+                if access.isChecking { ProgressView().controlSize(.small) }
+            }
+            if let message {
+                Text(message).font(.callout).foregroundStyle(failed ? .red : .green)
+            }
+        } header: {
+            Text(access.state == .none ? "Key eingeben" : "Neuen Key eingeben")
+        } footer: {
+            Text(
+                "Der Key wird nur auf diesem Mac gespeichert und bleibt bei Updates erhalten. Zur Prüfung geht nur ein Fingerabdruck des Keys an den Lizenzserver; ohne Internet gilt ein geprüfter Key bis zu seinem Ablauf."
+            )
+            .font(.caption).foregroundStyle(.secondary)
         }
     }
 
-    private func unlock() {
+    private func until(_ date: Date?) -> String { date.map { "bis \($0.formatted(Self.dateFormat))" } ?? "unbegrenzt" }
+
+    @ViewBuilder private var statusRow: some View {
+        switch access.state {
+        case .none:
+            Label("Nicht freigeschaltet", systemImage: "lock").foregroundStyle(.secondary)
+        case .unlocked(_, let end, let checked):
+            VStack(alignment: .leading, spacing: 2) {
+                Label("Freigeschaltet \(until(end))", systemImage: "lock.open").foregroundStyle(.green)
+                Text("Zuletzt online bestätigt: \(checked.formatted(date: .abbreviated, time: .shortened))").font(.caption).foregroundStyle(.secondary)
+            }
+        case .expired(let end):
+            Label("Abgelaufen\(end.map { " am \($0.formatted(Self.dateFormat))" } ?? "") – bitte einen neuen Key anfragen", systemImage: "clock.badge.exclamationmark")
+                .foregroundStyle(.orange)
+        case .revoked:
+            Label("Dieser Key wurde gesperrt", systemImage: "xmark.octagon").foregroundStyle(.red)
+        case .unknown:
+            Label("Dieser Key ist beim Lizenzserver nicht bekannt", systemImage: "questionmark.circle").foregroundStyle(.red)
+        case .invalid:
+            Label("Der gespeicherte Key ist ungültig", systemImage: "exclamationmark.triangle").foregroundStyle(.red)
+        case .unchecked:
+            Label("Noch nicht online bestätigt", systemImage: "wifi.exclamationmark").foregroundStyle(.orange)
+        }
+    }
+
+    private func unlock() async {
         do {
-            switch try access.enter(input) {
-            case .valid(let key):
-                (message, failed) = ("Freigeschaltet bis \(key.expires.formatted(Self.dateFormat)).", false)
-                input = ""
-            case .expired(let key):
-                (message, failed) = ("Dieser Key ist am \(key.expires.formatted(Self.dateFormat)) abgelaufen.", true)
-            case .revoked:
-                (message, failed) = ("Dieser Key wurde gesperrt.", true)
-            case .invalid:
-                (message, failed) = ("Das ist kein gültiger Key. Bitte genau so einfügen, wie du ihn bekommen hast.", true)
+            switch try await access.enter(input) {
+            case .offline:
+                (message, failed) = ("Keine Verbindung zum Lizenzserver. Bitte mit Internet erneut versuchen.", true)
+            case .done(let state):
+                switch state {
+                case .unlocked(_, let end, _):
+                    (message, failed) = ("Freigeschaltet \(until(end)).", false)
+                    input = ""
+                case .expired(let end):
+                    (message, failed) = ("Dieser Key ist\(end.map { " am \($0.formatted(Self.dateFormat))" } ?? "") abgelaufen.", true)
+                case .revoked:
+                    (message, failed) = ("Dieser Key wurde gesperrt.", true)
+                case .unknown:
+                    (message, failed) = ("Dieser Key ist beim Lizenzserver nicht bekannt.", true)
+                case .invalid, .none, .unchecked:
+                    (message, failed) = ("Das ist kein gültiger Key. Bitte genau so einfügen, wie du ihn bekommen hast.", true)
+                }
             }
         } catch {
             (message, failed) = ("Der Key konnte nicht gespeichert werden: \(error.localizedDescription)", true)

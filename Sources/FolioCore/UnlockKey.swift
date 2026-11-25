@@ -111,8 +111,26 @@ public struct UnlockStore: Sendable {
         try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
     }
 
+    /// The last answer of the license server, next to the key.
+    var answerURL: URL { url.deletingPathExtension().appendingPathExtension("json") }
+
+    public func loadAnswer() -> LicenseServer.Answer? {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return (try? Data(contentsOf: answerURL)).flatMap { try? decoder.decode(LicenseServer.Answer.self, from: $0) }
+    }
+
+    public func saveAnswer(_ answer: LicenseServer.Answer) throws {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        try FileManager.default.createDirectory(at: answerURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try encoder.encode(answer).write(to: answerURL, options: [.atomic])
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: answerURL.path)
+    }
+
     public func remove() throws {
-        guard FileManager.default.fileExists(atPath: url.path) else { return }
-        try FileManager.default.removeItem(at: url)
+        for file in [url, answerURL] where FileManager.default.fileExists(atPath: file.path) {
+            try FileManager.default.removeItem(at: file)
+        }
     }
 }

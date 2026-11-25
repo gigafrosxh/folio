@@ -86,4 +86,61 @@ final class UnlockKeyTests: XCTestCase {
         XCTAssertNil(store.load())
         XCTAssertNoThrow(try store.remove(), "removing twice is fine")
     }
+
+    // MARK: License server (#395)
+
+    func testHashFormulaMatchesKeyManager() {
+        // The key manager computes SHA-256("FolioKey1:" + key without whitespace), lowercase hex.
+        XCTAssertEqual(LicenseServer.hash("abc"), LicenseServer.hash(" a b\nc "))
+        XCTAssertEqual(LicenseServer.hash("abc"), "4fab6b624e999d0c3f829e570e79529cda3093c03d264d8eb1990b99ee1a7fe4")
+        XCTAssertTrue(LicenseServer.hash("abc").range(of: "^[0-9a-f]{64}$", options: .regularExpression) != nil)
+    }
+
+    func testServerAnswers() throws {
+        let now = day(350)
+        let valid = try LicenseServer.parse(
+            Data(#"{"status":"valid","plan":"pro","expires_at":"2027-01-26T23:59:59.5+00:00","checked_at":"x"}"#.utf8), now: now)
+        XCTAssertEqual(valid.status, .valid)
+        XCTAssertEqual(valid.plan, "pro")
+        XCTAssertEqual(valid.expires.map { Int($0.timeIntervalSince1970) }, 1_801_007_999)
+        XCTAssertNil(try LicenseServer.parse(Data(#"{"status":"valid","plan":"lifetime","expires_at":null}"#.utf8), now: now).expires)
+        XCTAssertEqual(try LicenseServer.parse(Data(#"{"status":"revoked"}"#.utf8), now: now).status, .revoked)
+        XCTAssertThrowsError(try LicenseServer.parse(Data(#"{"status":"maybe"}"#.utf8), now: now))
+        XCTAssertThrowsError(try LicenseServer.parse(Data(#"{"status":"valid","expires_at":"morgen"}"#.utf8), now: now))
+        XCTAssertThrowsError(try LicenseServer.parse(Data("<html>".utf8), now: now))
+    }
+
+    func testStateFromKeyAndAnswer() throws {
+        let key = try makeKey()
+        let now = day(350)
+        func state(_ answer: LicenseServer.Answer?, at date: Date = day(350)) -> LicenseState {
+            LicenseState.evaluate(key: key, answer: answer, now: date, publicKey: pub)
+        }
+        XCTAssertEqual(LicenseState.evaluate(key: nil, answer: nil, publicKey: pub), .none)
+        XCTAssertEqual(LicenseState.evaluate(key: "kaputt", answer: nil, publicKey: pub), .invalid)
+        XCTAssertEqual(state(nil), .unchecked)
+        let ok = LicenseServer.Answer(status: .valid, plan: "pro", expires: day(390.99), checked: now)
+        XCTAssertEqual(state(ok), .unlocked(plan: "pro", until: day(390.99), checked: now))
+        // Offline the last confirmation counts until the end the server gave, not longer.
+        XCTAssertEqual(state(ok, at: day(391.5)), .expired(day(390.99)))
+        // The server's end wins over the date in the key (lifetime licence).
+        let lifetime = LicenseServer.Answer(status: .valid, plan: "lifetime", expires: nil, checked: now)
+        XCTAssertTrue(state(lifetime, at: day(900)).isUnlocked)
+        XCTAssertEqual(state(.init(status: .revoked, checked: now)), .revoked)
+        XCTAssertEqual(state(.init(status: .unknown, checked: now)), .unknown)
+        XCTAssertEqual(state(.init(status: .expired, expires: day(340), checked: now)), .expired(day(340)))
+    }
+
+    func testStoreKeepsAnswerAndRemovesBoth() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("unlock-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = UnlockStore(url: dir.appendingPathComponent("Freischaltung.key"))
+        let answer = LicenseServer.Answer(status: .valid, plan: "pro", expires: day(390), checked: day(350))
+        try store.save(try makeKey())
+        try store.saveAnswer(answer)
+        XCTAssertEqual(store.loadAnswer(), answer)
+        try store.remove()
+        XCTAssertNil(store.loadAnswer())
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dir.appendingPathComponent("Freischaltung.json").path))
+    }
 }
