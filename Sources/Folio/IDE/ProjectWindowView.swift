@@ -58,6 +58,7 @@ struct ProjectWorkspaceContent: View {
             detail
         }
         .focusedSceneObject(workspace)
+        .onAppear { workspace.git.refresh() }
         // Closing the window ends what it started: the running configuration and the project terminal.
         .onDisappear {
             workspace.runs.stop()
@@ -102,12 +103,14 @@ extension ProjectWorkspaceContent {
             Picker("Seitenleiste", selection: $workspace.sidebarMode) {
                 Label("Dateien", systemImage: "folder").tag(ProjectWorkspace.SidebarMode.files)
                 Label("Suchen", systemImage: "magnifyingglass").tag(ProjectWorkspace.SidebarMode.search)
+                Label("Git", systemImage: "arrow.triangle.branch").tag(ProjectWorkspace.SidebarMode.git)
             }
             .pickerStyle(.segmented).labelsHidden()
             .padding(.horizontal, 10).padding(.vertical, 6)
             switch workspace.sidebarMode {
             case .files: ProjectTreeView(workspace: workspace)
             case .search: ProjectSearchView(model: workspace.search, root: workspace.root)
+            case .git: ProjectGitView(git: workspace.git)
             }
         }
         .navigationSplitViewColumnWidth(min: 200, ideal: 260, max: 460)
@@ -219,6 +222,10 @@ struct ProjectFolderRows: View {
         Label {
             HStack(spacing: 4) {
                 Text(entry.name).lineLimit(1)
+                if let kind = workspace.git.badge(for: entry.url) {
+                    Text(kind.rawValue).font(.caption2.monospaced().bold()).foregroundStyle(ProjectGitView.color(kind))
+                        .accessibilityLabel("Git: \(kind.rawValue)")
+                }
                 if workspace.tabs.contains(where: { $0.url == entry.url && $0.isDirty }) {
                     Circle().frame(width: 6, height: 6).foregroundStyle(.secondary).accessibilityLabel("ungesichert")
                 }

@@ -10,11 +10,11 @@ final class ProAccessTests: XCTestCase {
     private var dir: URL!
     private var store: UnlockStore { UnlockStore(url: dir.appendingPathComponent("Freischaltung.key")) }
 
-    override func setUp() {
+    override func setUp() async throws {
         dir = FileManager.default.temporaryDirectory.appendingPathComponent("proaccess-\(UUID().uuidString)")
     }
 
-    override func tearDown() { try? FileManager.default.removeItem(at: dir) }
+    override func tearDown() async throws { try? FileManager.default.removeItem(at: dir) }
 
     private func key() throws -> String {
         let today = UInt16(Date().timeIntervalSince(Date(timeIntervalSince1970: 1_767_225_600)) / 86_400)

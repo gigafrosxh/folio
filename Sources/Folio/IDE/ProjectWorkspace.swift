@@ -86,13 +86,14 @@ final class ProjectWorkspace: ObservableObject {
     @Published var message: String?
     /// A dirty file whose tab is being closed; the window asks what to do.
     @Published var closing: ProjectTab?
-    enum SidebarMode: String { case files, search }
+    enum SidebarMode: String { case files, search, git }
     @Published var sidebarMode = SidebarMode.files
     private(set) lazy var search = ProjectSearchModel(workspace: self)
     /// The panel below the editor (#399).
     enum Panel: String { case output, problems, terminal }
     @Published var panel: Panel?
     private(set) lazy var runs = ProjectRunModel(root: root)
+    private(set) lazy var git = ProjectGitModel(root: root)
 
     static let recentKey = "folio.recentProjects"
 
@@ -136,6 +137,7 @@ final class ProjectWorkspace: ObservableObject {
         guard let tab = tab ?? current else { return }
         do {
             try tab.save()
+            git.refresh()
         } catch {
             message = "„\(tab.name)“ konnte nicht gesichert werden: \(error.localizedDescription)"
         }
@@ -158,6 +160,7 @@ final class ProjectWorkspace: ObservableObject {
             }
         }
         treeRevision += 1
+        git.refresh()
     }
 
     // MARK: Jumping to places

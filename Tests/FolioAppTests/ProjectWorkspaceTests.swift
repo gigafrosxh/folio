@@ -189,3 +189,63 @@ final class ProjectRunModelTests: XCTestCase {
         XCTAssertEqual(model.selected?.name, "Eigen")
     }
 }
+
+/// Git in the project window (#400).
+@MainActor
+final class ProjectGitModelTests: XCTestCase {
+    private var root: URL!
+
+    override func setUp() async throws {
+        root = FileManager.default.temporaryDirectory.appendingPathComponent("gitws-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let git = GitClient(root: root)
+        try git.run(["init", "-q", "-b", "main"])
+        try git.run(["config", "user.email", "test@example.invalid"])
+        try git.run(["config", "user.name", "Test"])
+        try git.run(["config", "commit.gpgsign", "false"])
+        try Data("a\n".utf8).write(to: root.appendingPathComponent("a.txt"))
+        try git.stage(["a.txt"])
+        try git.commit(message: "Start")
+    }
+
+    override func tearDown() async throws { try? FileManager.default.removeItem(at: root) }
+
+    private func settle(_ model: ProjectGitModel, until done: () -> Bool) async throws {
+        for _ in 0..<250 where !done() { try await Task.sleep(for: .milliseconds(20)) }
+    }
+
+    func testStageCommitAndBadges() async throws {
+        let model = ProjectGitModel(root: root)
+        try Data("a\nb\n".utf8).write(to: root.appendingPathComponent("a.txt"))
+        model.refresh()
+        try await settle(model) { model.isRepository && !model.unstaged.isEmpty }
+        XCTAssertEqual(model.status.branch, "main")
+        XCTAssertEqual(model.badge(for: root.appendingPathComponent("a.txt")), .modified)
+        model.stage(model.unstaged[0])
+        try await settle(model) { model.busy == nil && !model.staged.isEmpty }
+        model.message = "Zweite Zeile"
+        model.commit()
+        try await settle(model) { model.busy == nil && model.status.changes.isEmpty }
+        XCTAssertTrue(model.status.changes.isEmpty)
+        XCTAssertNil(model.error)
+        XCTAssertEqual(model.message, "")
+    }
+
+    func testErrorsAreShown() async throws {
+        let model = ProjectGitModel(root: root)
+        model.switchTo("gibtsnicht")
+        try await settle(model) { model.busy == nil && model.error != nil }
+        XCTAssertNotNil(model.error)
+    }
+
+    func testFolderWithoutGit() async throws {
+        let plain = FileManager.default.temporaryDirectory.appendingPathComponent("nogit-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: plain, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: plain) }
+        let model = ProjectGitModel(root: plain)
+        model.refresh()
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertFalse(model.isRepository)
+        XCTAssertNil(model.badge(for: plain.appendingPathComponent("x")))
+    }
+}

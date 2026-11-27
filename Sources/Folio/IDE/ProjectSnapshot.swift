@@ -47,7 +47,10 @@ private struct ProjectSnapshotHost: View {
                     workspace.panel = .output
                     workspace.runs.run(.init(name: "Selbsttest", command: command))
                 }
-                if let query {
+                if query == "#git" {
+                    workspace.sidebarMode = .git
+                    workspace.git.refresh()
+                } else if let query {
                     workspace.sidebarMode = .search
                     workspace.search.query = query
                     workspace.search.replacement = "Folder"
