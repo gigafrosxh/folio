@@ -7,6 +7,8 @@ Neue Einträge kommen unter **Unreleased**; `scripts/release.sh` macht daraus be
 
 ## [Unreleased]
 
+## [1.12.0] – 2026-12-01
+
 ### Neu
 - **IDE: Projektfenster** (#397, Zusatzfunktion): „Ablage › Projekt öffnen …“ (⇧⌘O) öffnet einen Ordner in einem eigenen Fenster mit Dateibaum, Tabs und dem Code-Editor von Folio (Hervorhebung, Vervollständigung, Suchleiste). Dateien anlegen, umbenennen und in den Papierkorb legen; ⌘S sichert die Datei; Änderungen von außen werden übernommen, ungesicherte bleiben erhalten. Sehr große Dateien öffnen nur lesbar, Binärdateien gar nicht.
 - **IDE: Suchen und Ersetzen im Projekt** (#398): Seitenleiste „Suchen“ (⌥⌘F im Projektfenster) mit Groß/Klein, ganzem Wort, regulären Ausdrücken und Dateifilter; Treffer nach Datei gruppiert, ein Klick zeigt die Stelle. Ersetzen pro Datei oder überall mit Vorschau; offene Tabs werden im Editor geändert (rückgängig machbar), geschlossene Dateien direkt. ⌘F öffnet im Projektfenster die Suchleiste des Editors.
