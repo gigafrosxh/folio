@@ -16,7 +16,9 @@ enum ProjectSnapshot {
             contentRect: NSRect(x: -4000, y: -4000, width: 1100, height: 700), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
         window.contentView = host
         window.orderBack(nil)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
+        // Language servers need a few seconds for their first diagnostics (#401).
+        let delay = Double(ProcessInfo.processInfo.environment["FOLIO_PROJECT_SNAPSHOT_DELAY"] ?? "") ?? 2.5
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
             host.layoutSubtreeIfNeeded()
             print(LayoutDebug.savePNG(of: host, to: parts[2]) ? "PROJECT snapshot \(parts[2])" : "PROJECT snapshot failed")
             fflush(stdout)

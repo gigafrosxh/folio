@@ -340,19 +340,7 @@ struct CodeBlockView: View {
     }
 
     /// Marks the lines with errors in the editor (red background, orange for warnings).
-    private func markDiagnostics() {
-        guard let tv = FormattingController.shared.codeView(for: block.id), tv.textStorage === block.storage,
-            let lm = tv.layoutManager
-        else { return }
-        let ns = tv.string as NSString
-        lm.removeTemporaryAttribute(.backgroundColor, forCharacterRange: NSRange(location: 0, length: ns.length))
-        lm.removeTemporaryAttribute(.toolTip, forCharacterRange: NSRange(location: 0, length: ns.length))
-        for d in block.diagnostics {
-            guard let r = lineRange(d.line, in: ns) else { continue }
-            let color = d.severity == .error ? NSColor.systemRed : NSColor.systemOrange
-            lm.addTemporaryAttributes([.backgroundColor: color.withAlphaComponent(0.22), .toolTip: d.message], forCharacterRange: r)
-        }
-    }
+    private func markDiagnostics() { DiagnosticMarks.apply(block) }
 
     private func lineRange(_ line: Int, in ns: NSString) -> NSRange? {
         var current = 1, start = 0

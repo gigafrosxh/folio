@@ -62,7 +62,20 @@ struct ProjectWorkspaceContent: View {
         // Closing the window ends what it started: the running configuration and the project terminal.
         .onDisappear {
             workspace.runs.stop()
+            workspace.languages.shutdown()
             TerminalSession.closeProject(workspace.root)
+        }
+        .alert(
+            "Symbol umbenennen", isPresented: Binding(get: { workspace.renamingSymbol != nil }, set: { if !$0 { workspace.renamingSymbol = nil } })
+        ) {
+            TextField("Neuer Name", text: Binding(get: { workspace.renamingSymbol ?? "" }, set: { workspace.renamingSymbol = $0 }))
+            Button("Umbenennen") {
+                if let name = workspace.renamingSymbol { workspace.renameSymbol(to: name) }
+                workspace.renamingSymbol = nil
+            }
+            Button("Abbrechen", role: .cancel) { workspace.renamingSymbol = nil }
+        } message: {
+            Text("Der Language Server ändert alle Stellen im Projekt. Offene Dateien sicherst du danach mit ⌘S.")
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             workspace.checkOutsideChanges()
@@ -84,7 +97,7 @@ struct ProjectWorkspaceContent: View {
             if let message = workspace.message {
                 HStack(spacing: 8) {
                     Image(systemName: "info.circle")
-                    Text(message).lineLimit(3)
+                    Text(message).lineLimit(8).textSelection(.enabled)
                     Button("OK") { workspace.message = nil }.buttonStyle(.borderless)
                 }
                 .padding(.horizontal, 12).padding(.vertical, 8)
@@ -131,7 +144,7 @@ extension ProjectWorkspaceContent {
                 }
                 .frame(minHeight: 200)
                 if workspace.panel != nil {
-                    ProjectBottomPanel(workspace: workspace, runs: workspace.runs)
+                    ProjectBottomPanel(workspace: workspace, runs: workspace.runs, languages: workspace.languages)
                 }
             }
         }
@@ -317,9 +330,17 @@ struct ProjectEditor: View {
             ScrollView(.vertical) {
                 CodeEditorView(
                     block: tab.block, height: $height, codeTheme: codeTheme, font: theme.codeFont(), showLineNumbers: true,
-                    onChange: { tab.markChanged() }, onRun: {}, onFocus: {}, editable: !tab.readOnly
+                    onChange: {
+                        tab.markChanged()
+                        workspace.languages.changed(tab)
+                    }, onRun: {}, onFocus: {}, editable: !tab.readOnly,
+                    externalCompletions: { [languages = workspace.languages, tab] ctx in
+                        await languages.completions(tab, offset: ctx.offset)
+                    }
                 )
-                .frame(minHeight: max(height, geo.size.height))
+                // Short files start at the top, not in the middle of the window.
+                .frame(maxWidth: .infinity, minHeight: max(height, geo.size.height), alignment: .top)
+                .onChange(of: tab.block.diagnostics) { DiagnosticMarks.apply(tab.block) }
             }
             .background(Color(nsColor: codeTheme.backgroundColor))
         }
@@ -327,6 +348,11 @@ struct ProjectEditor: View {
             HStack {
                 Text(ProjectFiles.relativePath(tab.url, root: workspace.root)).lineLimit(1).truncationMode(.middle)
                 Spacer()
+                if !tab.block.diagnostics.isEmpty {
+                    let errors = tab.block.diagnostics.filter { $0.severity == .error }.count
+                    Label("\(errors)", systemImage: "xmark.octagon.fill").foregroundStyle(errors > 0 ? .red : .secondary)
+                    Label("\(tab.block.diagnostics.count - errors)", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                }
                 Text(Languages.spec(for: tab.block.language).name)
                 if tab.readOnly { Text("· nur lesbar") }
             }

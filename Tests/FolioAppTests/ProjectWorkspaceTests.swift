@@ -249,3 +249,44 @@ final class ProjectGitModelTests: XCTestCase {
         XCTAssertNil(model.badge(for: plain.appendingPathComponent("x")))
     }
 }
+
+/// Language servers in the project window (#401), with the clangd of the Command Line Tools.
+@MainActor
+final class ProjectLanguageServiceTests: XCTestCase {
+    private var root: URL!
+    private var workspace: ProjectWorkspace!
+
+    override func setUp() async throws {
+        try XCTSkipUnless(ProjectLanguageServer.isInstalled("c"), "clangd is not installed")
+        root = FileManager.default.temporaryDirectory.appendingPathComponent("lspws-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try Data("int add(int a, int b);\nint broken(void) { return missing; }\n".utf8).write(to: root.appendingPathComponent("lib.h"))
+        try Data("#include \"lib.h\"\nint main(void) { return add(1, 2); }\n".utf8).write(to: root.appendingPathComponent("main.c"))
+        workspace = ProjectWorkspace(root: root)
+    }
+
+    override func tearDown() async throws {
+        workspace?.languages.shutdown()
+        if let root { try? FileManager.default.removeItem(at: root) }
+    }
+
+    func testDiagnosticsReachTheTabAndProblems() async throws {
+        workspace.open(root.appendingPathComponent("lib.h"))
+        let tab = try XCTUnwrap(workspace.current)
+        for _ in 0..<500 where tab.block.diagnostics.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(tab.block.diagnostics.first?.line, 2)
+        XCTAssertEqual(workspace.languages.problems.first?.file.lastPathComponent, "lib.h")
+        // Fixing the code clears the marks.
+        tab.replaceAll(with: "int add(int a, int b);\n")
+        workspace.languages.changed(tab)
+        for _ in 0..<500 where !tab.block.diagnostics.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertTrue(tab.block.diagnostics.isEmpty)
+    }
+
+    func testMissingServerIsReportedOnce() throws {
+        try Data("x = 1\n".utf8).write(to: root.appendingPathComponent("a.kt"))
+        try XCTSkipIf(ProjectLanguageServer.isInstalled("kotlin"), "a Kotlin server is installed")
+        workspace.open(root.appendingPathComponent("a.kt"))
+        XCTAssertTrue(workspace.message?.contains("kein Language Server") == true, workspace.message ?? "")
+    }
+}

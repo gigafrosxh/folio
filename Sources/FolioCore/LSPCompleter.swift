@@ -75,6 +75,9 @@
             resolve(language).map { ($0[0] as NSString).lastPathComponent }
         }
 
+        /// The installed server command for a language (also for project windows, #401).
+        public func command(for language: String) -> [String]? { resolve(language) }
+
         private func resolve(_ language: String) -> [String]? {
             guard let spec = Self.specs[language] else { return nil }
             for cmd in spec.commands {

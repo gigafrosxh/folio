@@ -32,6 +32,19 @@ struct FolioCommands: Commands {
         }
     }
 
+    /// „Code“: language server actions in a project window (#401).
+    @ViewBuilder private var codeItems: some View {
+        Group {
+            Button("Gehe zu Definition") { project?.goToDefinition() }
+                .keyboardShortcut("j", modifiers: [.command, .control])
+            Button("Symbol-Info") { project?.showSymbolInfo() }
+                .keyboardShortcut("i", modifiers: [.command, .control])
+            Button("Symbol umbenennen …") { project?.renamingSymbol = project?.symbolAtCursor ?? "" }
+                .keyboardShortcut("e", modifiers: [.command, .control])
+        }
+        .disabled(project == nil)
+    }
+
     private var searchTitle: String { project == nil ? "Notizen durchsuchen" : "Im Projekt suchen" }
 
     /// ⌥⌘F: the project search in a project window, otherwise the note search.
@@ -94,6 +107,8 @@ struct FolioCommands: Commands {
             Divider()
             Button("Apple Notizen importieren…") { NotificationCenter.default.post(name: .folioShowImport, object: nil) }
         }
+        // Language server actions in project windows (#401).
+        CommandMenu("Code") { codeItems }
         CommandGroup(after: .pasteboard) {
             Divider()
             Button("In Notiz suchen …") { find(replace: false) }

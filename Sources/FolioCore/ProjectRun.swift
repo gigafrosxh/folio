@@ -77,6 +77,14 @@ public struct ProblemLocation: Hashable, Sendable {
     public var column: Int?
     public var message: String
     public var isWarning: Bool
+
+    public init(file: URL, line: Int, column: Int?, message: String, isWarning: Bool) {
+        self.file = file
+        self.line = line
+        self.column = column
+        self.message = message
+        self.isWarning = isWarning
+    }
 }
 
 public enum ProblemParser {

@@ -55,6 +55,9 @@ struct ProjectRunToolbar: View {
 struct ProjectBottomPanel: View {
     @ObservedObject var workspace: ProjectWorkspace
     @ObservedObject var runs: ProjectRunModel
+    @ObservedObject var languages: ProjectLanguageService
+    /// The last run's problems and the language servers' diagnostics (#399, #401).
+    private var problems: [ProblemLocation] { runs.problems + languages.problems }
     @EnvironmentObject private var theme: ThemeManager
     @State private var input = ""
 
@@ -63,7 +66,7 @@ struct ProjectBottomPanel: View {
             HStack {
                 Picker("Bereich", selection: Binding(get: { workspace.panel ?? .output }, set: { workspace.panel = $0 })) {
                     Text("Ausgabe").tag(ProjectWorkspace.Panel.output)
-                    Text(runs.problems.isEmpty ? "Probleme" : "Probleme (\(runs.problems.count))").tag(ProjectWorkspace.Panel.problems)
+                    Text(problems.isEmpty ? "Probleme" : "Probleme (\(problems.count))").tag(ProjectWorkspace.Panel.problems)
                     Text("Terminal").tag(ProjectWorkspace.Panel.terminal)
                 }
                 .pickerStyle(.segmented).labelsHidden().fixedSize()
@@ -128,7 +131,7 @@ struct ProjectBottomPanel: View {
     }
 
     private var problemsView: some View {
-        List(runs.problems, id: \.self) { problem in
+        List(problems, id: \.self) { problem in
             Button {
                 workspace.reveal(problem.file, line: problem.line, column: problem.column)
             } label: {
@@ -145,7 +148,7 @@ struct ProjectBottomPanel: View {
             .buttonStyle(.plain)
         }
         .overlay {
-            if runs.problems.isEmpty {
+            if problems.isEmpty {
                 Text("Keine Probleme gefunden.").foregroundStyle(.secondary)
             }
         }

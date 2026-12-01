@@ -94,6 +94,7 @@ final class ProjectWorkspace: ObservableObject {
     @Published var panel: Panel?
     private(set) lazy var runs = ProjectRunModel(root: root)
     private(set) lazy var git = ProjectGitModel(root: root)
+    private(set) lazy var languages = ProjectLanguageService(workspace: self)
 
     static let recentKey = "folio.recentProjects"
 
@@ -116,6 +117,7 @@ final class ProjectWorkspace: ObservableObject {
             let tab = ProjectTab(url: url, file: try ProjectFiles.read(url))
             tabs.append(tab)
             selectedTab = url
+            languages.opened(tab)
             if tab.readOnly { message = "„\(tab.name)“ ist nur lesbar geöffnet (sehr groß oder schreibgeschützt)." }
         } catch {
             message = "„\(url.lastPathComponent)“: \(error.localizedDescription)"
@@ -130,6 +132,7 @@ final class ProjectWorkspace: ObservableObject {
         }
         guard let index = tabs.firstIndex(where: { $0 === tab }) else { return }
         tabs.remove(at: index)
+        languages.closed(tab)
         if selectedTab == tab.url { selectedTab = tabs.indices.contains(index) ? tabs[index].url : tabs.last?.url }
     }
 
@@ -138,6 +141,7 @@ final class ProjectWorkspace: ObservableObject {
         do {
             try tab.save()
             git.refresh()
+            languages.saved(tab)
         } catch {
             message = "„\(tab.name)“ konnte nicht gesichert werden: \(error.localizedDescription)"
         }
@@ -157,11 +161,54 @@ final class ProjectWorkspace: ObservableObject {
                 message = "„\(tab.name)“ wurde außerhalb geändert. Deine Änderungen bleiben offen; Sichern überschreibt die Datei."
             } else {
                 try? tab.reload()
+                languages.changed(tab)
             }
         }
         treeRevision += 1
         git.refresh()
     }
+
+    // MARK: Code actions (#401)
+
+    /// The cursor of the tab in front, as a UTF-16 offset.
+    private var cursor: (tab: ProjectTab, offset: Int)? {
+        guard let tab = current, let tv = FormattingController.shared.codeView(for: tab.block.id) else { return nil }
+        return (tab, tv.selectedRange().location)
+    }
+
+    /// The word under the cursor, proposed when renaming.
+    var symbolAtCursor: String? {
+        guard let (tab, offset) = cursor else { return nil }
+        let text = tab.text as NSString
+        var start = offset, end = offset
+        let word = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "_$"))
+        func isWord(_ i: Int) -> Bool { UnicodeScalar(text.character(at: i)).map(word.contains) ?? false }
+        while start > 0, isWord(start - 1) { start -= 1 }
+        while end < text.length, isWord(end) { end += 1 }
+        return end > start ? text.substring(with: NSRange(location: start, length: end - start)) : nil
+    }
+
+    /// Set by „Symbol umbenennen …“: the window asks for the new name.
+    @Published var renamingSymbol: String?
+
+    func goToDefinition() {
+        guard let (tab, offset) = cursor else { return }
+        Task { await languages.goToDefinition(tab, offset: offset) }
+    }
+
+    func showSymbolInfo() {
+        guard let (tab, offset) = cursor else { return }
+        Task { message = await languages.hover(tab, offset: offset) ?? "Keine Information zu dieser Stelle." }
+    }
+
+    func renameSymbol(to newName: String) {
+        let clean = newName.trimmingCharacters(in: .whitespaces)
+        guard let (tab, offset) = cursor, !clean.isEmpty else { return }
+        Task { await languages.rename(tab, offset: offset, to: clean) }
+    }
+
+    /// Files changed on disk by an action (rename across files): folders reload their children.
+    func treeChanged() { treeRevision += 1 }
 
     // MARK: Jumping to places
 
@@ -300,8 +347,10 @@ final class ProjectWorkspace: ObservableObject {
             let before = tab.url
             if before == old {
                 tab.moved(to: new)
+                languages.moved(tab, from: before)
             } else if before.path.hasPrefix(old.path + "/") {
                 tab.moved(to: URL(fileURLWithPath: new.path + before.path.dropFirst(old.path.count)))
+                languages.moved(tab, from: before)
             } else {
                 continue
             }

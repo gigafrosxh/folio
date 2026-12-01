@@ -18,6 +18,8 @@ final class CodeTextView: NSTextView {
     /// Live session of the note for this language, asked for the names it currently holds.
     var liveKernel: () -> Kernel? = { nil }
     var accentColor: NSColor = .controlAccentColor
+    /// The IDE's language server (#401): its items replace the built-in sources; nil means no server for this file.
+    var externalCompletions: ((CompletionContext) async -> [CompletionItem]?)?
 
     func contentHeight(forWidth width: CGFloat) -> CGFloat {
         guard let lm = layoutManager, let tc = textContainer else { return 20 }
@@ -452,6 +454,9 @@ final class CodeTextView: NSTextView {
     /// Completion sources plus what linked blocks define: the live session's names first, then the
     /// engine run on the earlier blocks' code followed by this block.
     private func completions(for ctx: CompletionContext) async -> [CompletionItem] {
+        if let external = externalCompletions, let items = await external(ctx) {
+            return CompletionFilter.filter(items, prefix: ctx.prefix)
+        }
         let prelude = linkedPrelude()
         var combined = ctx
         if !prelude.isEmpty {
@@ -641,6 +646,8 @@ struct CodeEditorView: NSViewRepresentable {
     var onFormat: () -> Void = {}
     /// Read-only files in the IDE (#397): selectable and searchable, not editable.
     var editable = true
+    /// Completions from the project's language server (#401).
+    var externalCompletions: ((CompletionContext) async -> [CompletionItem]?)? = nil
     var linkedPrelude: () -> String = { "" }
     var liveKernel: () -> Kernel? = { nil }
 
@@ -700,6 +707,7 @@ struct CodeEditorView: NSViewRepresentable {
         tv.liveKernel = liveKernel
         tv.accentColor = ThemeManager.shared.accentNSColor
         container.showsGutter = showLineNumbers
+        tv.externalCompletions = externalCompletions
         if tv.isEditable != editable { tv.isEditable = editable }
         container.gutter.font = .monospacedDigitSystemFont(ofSize: max(font.pointSize - 2, 9), weight: .regular)
         container.gutter.color = codeTheme.color(for: .comment).withAlphaComponent(0.7)
