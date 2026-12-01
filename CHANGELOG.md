@@ -7,6 +7,9 @@ Neue Einträge kommen unter **Unreleased**; `scripts/release.sh` macht daraus be
 
 ## [Unreleased]
 
+### Behoben
+- **iPad-Version baut wieder** (#402): Der Git-Teil der IDE (nur auf dem Mac) wird für iPad und iPhone nicht mehr mitgebaut.
+
 ## [1.12.0] – 2026-12-01
 
 ### Neu
