@@ -169,6 +169,7 @@ final class ProjectRunModelTests: XCTestCase {
         try await wait(model)
         XCTAssertTrue(model.output.contains("hallo"), model.output)
         XCTAssertEqual(model.exitStatus, 3)
+        for _ in 0..<100 where model.problems.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
         XCTAssertEqual(model.problems.map(\.line), [1])
     }
 

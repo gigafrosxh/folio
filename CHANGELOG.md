@@ -7,6 +7,9 @@ Neue Einträge kommen unter **Unreleased**; `scripts/release.sh` macht daraus be
 
 ## [Unreleased]
 
+### Behoben
+- **IDE: Probleme nach dem Ausführen** (#403): Fehlerzeilen ganz am Ende der Ausgabe fehlten manchmal unter „Probleme“, weil das Prozessende vor der letzten Ausgabe ankam.
+
 ## [1.12.1] – 2026-12-01
 
 ### Behoben
